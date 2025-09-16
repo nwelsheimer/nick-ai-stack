@@ -1,0 +1,75 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+    volumes:
+      - ./data/ollama:/root/.ollama
+    ports:
+      - "11435:11434"   # host:container (avoid clash with native Ollama)
+
+  asr:
+    build:
+      context: ./asr
+    container_name: asr
+    restart: unless-stopped
+    environment:
+      - ASR_MODEL=${ASR_MODEL:-small.en}
+      - ASR_LANG=${ASR_LANG:-en}
+      - ASR_BEAM_SIZE=${ASR_BEAM_SIZE:-1}
+    ports:
+      - "8001:8001"
+
+  piper:
+    image: rhasspy/wyoming-piper:latest
+    container_name: piper
+    # Only pass the voice; HTTP is built-in on :5000
+    command: >
+      --voice ${PIPER_VOICE:-en_US-lessac-medium}
+    volumes:
+      - ./voices:/data
+    ports:
+      - "5000:5000"     # HTTP API/UI
+      - "10200:10200"   # (optional) Wyoming protocol
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+
+  gateway:
+    build:
+      context: ./gateway
+    container_name: gateway
+    restart: unless-stopped
+    environment:
+      - LLM_MODEL=${LLM_MODEL:-llama3.1:8b}
+      - OLLAMA_URL=http://ollama:11434
+      - ASR_URL=http://asr:8001
+      - TTS_URL=http://piper:5000
+      - QDRANT_URL=http://qdrant:6333
+      - MEMORY_ENABLED=${MEMORY_ENABLED:-false}
+    depends_on:
+      - ollama
+      - asr
+      - piper
+      - qdrant
+    ports:
+      - "8000:8000"
+
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    # If 443 is occupied, change first mapping to "8443:443" and browse https://localhost:8443
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
