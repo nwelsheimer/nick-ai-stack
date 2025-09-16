@@ -1,0 +1,24 @@
+localhost {
+  # Gateway (already uses /api/* so no strip needed)
+  reverse_proxy /api/* gateway:8000
+
+  # Strip /ollama and forward remainder to upstream
+  handle_path /ollama/* {
+    reverse_proxy ollama:11434
+  }
+
+  # Strip /asr and forward to ASR
+  handle_path /asr/* {
+    reverse_proxy asr:8001
+  }
+
+  # Strip /tts and forward to Piper HTTP
+  handle_path /tts/* {
+    reverse_proxy piper:5000
+  }
+
+  # Strip /qdrant for UI/API
+  handle_path /qdrant/* {
+    reverse_proxy qdrant:6333
+  }
+}
